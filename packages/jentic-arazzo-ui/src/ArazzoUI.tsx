@@ -72,6 +72,7 @@ import { stripInternalIds } from './utils/internalIds';
 import { serializeDocument, stripInternalKeys } from './utils/exportDocument';
 import type { ArazzoEditApi } from './types/viewer';
 import { validateArazzoSource, type ValidationState } from './utils/validation';
+import { checkStepOperations } from './utils/operationCheck';
 import {
   loadDocumentSource,
   PrefetchedResolver,
@@ -86,12 +87,16 @@ injectTheme();
 
 // pause in typing after which the edited document is validated
 const EDIT_VALIDATION_DELAY_MS = 1000;
+const severityOrder = { error: 0, warning: 1, info: 2, hint: 3 } as const;
 
 function detectUrl(value: ArazzoDocument | string): string | null {
   return typeof value === 'string' && /^https?:\/\//i.test(value.trim()) ? value.trim() : null;
 }
 
-async function parseDocument(source: DocumentSource): Promise<NormalizedDocument> {
+type ParsedArazzo = Awaited<ReturnType<typeof parseArazzo>>;
+type ParsedDocument = NormalizedDocument & { parseResult: ParsedArazzo };
+
+async function parseDocument(source: DocumentSource): Promise<ParsedDocument> {
   // OpenAPI specs from sourceDescriptions are parsed from the client's browser to retrieve HTTP
   // methods for steps. If the server hosting the spec does not include Access-Control-Allow-Origin
   // headers, the browser blocks the fetch and no method badges are shown. Failure to load the
@@ -137,9 +142,12 @@ async function parseDocument(source: DocumentSource): Promise<NormalizedDocument
     // a reference that can't be resolved (e.g. to a missing `$components` entry) would otherwise
     // hide the whole document; show references as written instead, validation reports them
   }
-  return normalizeDocumentShape(
-    attachStepOperations<ArazzoDocument>(element, parseResult, { skipInvalid: true }),
-  );
+  return {
+    ...normalizeDocumentShape(
+      attachStepOperations<ArazzoDocument>(element, parseResult, { skipInvalid: true }),
+    ),
+    parseResult,
+  };
 }
 
 /**
@@ -187,6 +195,7 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
     () => loadDocumentSource(activeSaved ?? rawDocument),
     [rawDocument, activeSaved],
   );
+  const [normalized, setNormalized] = useState<ParsedDocument | null>(null);
   // the document as written (references intact), edited in place until saved
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -224,12 +233,26 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
     setValidatingDraft(true);
     const timer = setTimeout(() => {
       const uri = new URL('arazzo.yaml', globalThis.document?.baseURI ?? 'file:///').toString();
-      validateArazzoSource(
-        { kind: 'inline', uri, content: serializeDocument(draft, 'yaml') },
-        { ignoreUnsupportedVersion },
-      )
+      const content = serializeDocument(draft, 'yaml');
+      validateArazzoSource({ kind: 'inline', uri, content }, { ignoreUnsupportedVersion })
         .then((result) => {
-          if (!cancelled) setEditValidation(result);
+          if (cancelled) return;
+          // the validator doesn't look operations up, so they are checked against the OpenAPI
+          // documents loaded with the saved document, which the draft's source descriptions share
+          const operationNotes = checkStepOperations(
+            draft,
+            normalized?.parseResult ?? null,
+            content,
+          );
+          setEditValidation({
+            ...result,
+            diagnostics: [...result.diagnostics, ...operationNotes].sort(
+              (a, b) =>
+                severityOrder[a.severity] - severityOrder[b.severity] ||
+                a.line - b.line ||
+                a.column - b.column,
+            ),
+          });
         })
         .catch(() => {
           if (!cancelled) setEditValidation(null);
@@ -242,7 +265,7 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [editable, draft, dirty, ignoreUnsupportedVersion]);
+  }, [editable, draft, dirty, ignoreUnsupportedVersion, normalized]);
   useEffect(() => {
     if (!dirty) setEditValidation(null);
   }, [dirty]);
@@ -289,7 +312,6 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
     documentSource,
     onChange,
   ]);
-  const [normalized, setNormalized] = useState<NormalizedDocument | null>(null);
   const parsedDocument = normalized?.document ?? null;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
