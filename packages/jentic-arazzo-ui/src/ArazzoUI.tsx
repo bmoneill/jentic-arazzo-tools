@@ -84,6 +84,9 @@ import { injectTheme } from './styles/theme';
 
 injectTheme();
 
+// pause in typing after which the edited document is validated
+const EDIT_VALIDATION_DELAY_MS = 1000;
+
 function detectUrl(value: ArazzoDocument | string): string | null {
   return typeof value === 'string' && /^https?:\/\//i.test(value.trim()) ? value.trim() : null;
 }
@@ -209,11 +212,52 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
     };
   }, [documentSource, editable]);
 
+  // the draft is validated once typing pauses, so notes can be shown next to the edited fields
+  const [editValidation, setEditValidation] = useState<ValidationState | null>(null);
+  const [validatingDraft, setValidatingDraft] = useState(false);
+  useEffect(() => {
+    if (!editable || !draft || !dirty) {
+      setValidatingDraft(false);
+      return;
+    }
+    let cancelled = false;
+    setValidatingDraft(true);
+    const timer = setTimeout(() => {
+      const uri = new URL('arazzo.yaml', globalThis.document?.baseURI ?? 'file:///').toString();
+      validateArazzoSource(
+        { kind: 'inline', uri, content: serializeDocument(draft, 'yaml') },
+        { ignoreUnsupportedVersion },
+      )
+        .then((result) => {
+          if (!cancelled) setEditValidation(result);
+        })
+        .catch(() => {
+          if (!cancelled) setEditValidation(null);
+        })
+        .finally(() => {
+          if (!cancelled) setValidatingDraft(false);
+        });
+    }, EDIT_VALIDATION_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [editable, draft, dirty, ignoreUnsupportedVersion]);
+  useEffect(() => {
+    if (!dirty) setEditValidation(null);
+  }, [dirty]);
+  const editDiagnostics = useMemo(
+    () => (editValidation?.status === 'done' ? editValidation.diagnostics : []),
+    [editValidation],
+  );
+
   const editApi = useMemo<ArazzoEditApi | undefined>(() => {
     if (!editable) return undefined;
     return {
       draft,
       dirty,
+      diagnostics: editDiagnostics,
+      validating: validatingDraft,
       updateDraft: (update) => {
         setDraft((current) => (current ? update(current) : current));
         setDirty(true);
@@ -235,7 +279,16 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
         });
       },
     };
-  }, [editable, draft, dirty, rawDocument, documentSource, onChange]);
+  }, [
+    editable,
+    draft,
+    dirty,
+    editDiagnostics,
+    validatingDraft,
+    rawDocument,
+    documentSource,
+    onChange,
+  ]);
   const [normalized, setNormalized] = useState<NormalizedDocument | null>(null);
   const parsedDocument = normalized?.document ?? null;
   const [error, setError] = useState<string | null>(null);
@@ -390,7 +443,11 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
         edit={editApi}
       >
         <ReactFlowProvider>
-          <ArazzoUIInner ref={ref} view={view} validation={validation} />
+          <ArazzoUIInner
+            ref={ref}
+            view={view}
+            validation={editable && dirty && editValidation ? editValidation : validation}
+          />
         </ReactFlowProvider>
       </ArazzoViewerProvider>
     </div>

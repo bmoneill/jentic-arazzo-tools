@@ -10,7 +10,7 @@ import {
   setField,
   uniqueId,
 } from '../../utils/documentEdit';
-import { Row, Section, SelectField, TextField, buttonStyle } from './EditFields';
+import { FieldIssues, Row, Section, SelectField, TextField, buttonStyle } from './EditFields';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -46,11 +46,13 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
       <Row label="workflow id">
         <TextField
           label="Workflow id"
+          path={[...base, 'workflowId']}
           value={workflow.workflowId}
           onCommit={(v) => set(['workflowId'], v)}
         />
         <TextField
           label="Summary"
+          path={[...base, 'summary']}
           placeholder="Summary"
           value={workflow.summary}
           onCommit={(v) => set(['summary'], v)}
@@ -59,6 +61,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
       </Row>
       <TextField
         label="Description"
+        path={[...base, 'description']}
         placeholder="Description"
         multiline
         value={workflow.description}
@@ -66,6 +69,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
         style={{ width: '100%' }}
       />
 
+      <FieldIssues path={[...base]} />
       <Section
         title="Inputs"
         addLabel="Add input"
@@ -86,6 +90,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
           >
             <TextField
               label={`Input name ${name}`}
+              commitOnChange={false}
               value={name}
               onCommit={(next) =>
                 edit.updateDraft((d) => {
@@ -99,12 +104,14 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
             />
             <SelectField
               label={`Input type ${name}`}
+              path={[...base, 'inputs', 'properties', name, 'type']}
               value={schema?.type}
               options={SCHEMA_TYPES}
               onChange={(v) => set(['inputs', 'properties', name, 'type'], v)}
             />
             <TextField
               label={`Input description ${name}`}
+              path={[...base, 'inputs', 'properties', name, 'description']}
               placeholder="Description"
               value={schema?.description}
               onCommit={(v) => set(['inputs', 'properties', name, 'description'], v)}
@@ -124,6 +131,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
         <KeyValueRows
           entries={workflow.outputs ?? {}}
           label="workflow output"
+          basePath={[...base, 'outputs']}
           onChange={(next) => set(['outputs'], Object.keys(next).length ? next : undefined)}
         />
       </Section>
@@ -137,6 +145,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
           <StepEditor
             key={i}
             step={step}
+            stepPath={[...base, 'steps', i]}
             stepIds={stepIds}
             index={i}
             count={steps.length}
@@ -158,8 +167,9 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
 const KeyValueRows: React.FC<{
   entries: Record<string, string>;
   label: string;
+  basePath: (string | number)[];
   onChange: (next: Record<string, string>) => void;
-}> = ({ entries, label, onChange }) => (
+}> = ({ entries, label, basePath, onChange }) => (
   <>
     {Object.entries(entries).map(([key, value]) => (
       <Row
@@ -172,6 +182,7 @@ const KeyValueRows: React.FC<{
       >
         <TextField
           label={`${label} name ${key}`}
+          commitOnChange={false}
           value={key}
           onCommit={(next) => {
             if (!next || next in entries) return;
@@ -184,6 +195,7 @@ const KeyValueRows: React.FC<{
         />
         <TextField
           label={`${label} expression ${key}`}
+          path={[...basePath, key]}
           value={String(value)}
           onCommit={(v) => onChange({ ...entries, [key]: v })}
           style={{ flex: 1 }}
@@ -195,6 +207,7 @@ const KeyValueRows: React.FC<{
 
 interface StepProps {
   step: Json;
+  stepPath: (string | number)[];
   stepIds: string[];
   index: number;
   count: number;
@@ -208,6 +221,7 @@ interface StepProps {
 
 const StepEditor: React.FC<StepProps> = ({
   step,
+  stepPath,
   stepIds,
   index,
   count,
@@ -226,6 +240,7 @@ const StepEditor: React.FC<StepProps> = ({
         : step.workflowId !== undefined
           ? 'workflowId'
           : 'operationId';
+  const sp = (...rest: (string | number)[]) => [...stepPath, ...rest];
   const parameters: Json[] = step.parameters ?? [];
   const criteria: Json[] = step.successCriteria ?? [];
   const requestBody: Json = step.requestBody;
@@ -247,11 +262,13 @@ const StepEditor: React.FC<StepProps> = ({
             <Row key={ai} label={`${key} ${ai}`} onRemove={() => onRemove([key, ai])}>
               <TextField
                 label="Action name"
+                path={sp(key, ai, 'name')}
                 value={action.name}
                 onCommit={(v) => onSet([key, ai, 'name'], v)}
               />
               <SelectField
                 label="Action type"
+                path={sp(key, ai, 'type')}
                 value={action.type}
                 options={key === 'onSuccess' ? ['goto', 'end'] : ACTION_TYPES}
                 onChange={(v) => onSet([key, ai, 'type'], v)}
@@ -259,6 +276,7 @@ const StepEditor: React.FC<StepProps> = ({
               {(action.type === 'goto' || action.type === 'retry') && (
                 <SelectField
                   label="Target step"
+                  path={sp(key, ai, 'stepId')}
                   value={action.stepId}
                   options={stepIds}
                   allowEmpty
@@ -269,6 +287,7 @@ const StepEditor: React.FC<StepProps> = ({
                 <>
                   <TextField
                     label="Retry after"
+                    path={sp(key, ai, 'retryAfter')}
                     placeholder="after (s)"
                     value={action.retryAfter === undefined ? '' : String(action.retryAfter)}
                     onCommit={(v) =>
@@ -278,6 +297,7 @@ const StepEditor: React.FC<StepProps> = ({
                   />
                   <TextField
                     label="Retry limit"
+                    path={sp(key, ai, 'retryLimit')}
                     placeholder="limit"
                     value={action.retryLimit === undefined ? '' : String(action.retryLimit)}
                     onCommit={(v) =>
@@ -298,7 +318,12 @@ const StepEditor: React.FC<StepProps> = ({
     <div className="step-editor" data-step-id={step.stepId} style={{ marginBottom: '10px' }}>
       <Row label="step">
         <span style={{ fontWeight: 600 }}>{index + 1}.</span>
-        <TextField label="Step id" value={step.stepId} onCommit={onRename} />
+        <TextField
+          label="Step id"
+          path={sp('stepId')}
+          value={step.stepId}
+          onCommit={(v) => v && onRename(v)}
+        />
         <SelectField
           label="Call kind"
           value={callKind}
@@ -311,6 +336,7 @@ const StepEditor: React.FC<StepProps> = ({
         />
         <TextField
           label="Call target"
+          path={sp(callKind)}
           value={step[callKind]}
           onCommit={(v) => onSet([callKind], v)}
           style={{ flex: 1 }}
@@ -337,12 +363,14 @@ const StepEditor: React.FC<StepProps> = ({
       </Row>
       <TextField
         label="Step description"
+        path={sp('description')}
         placeholder="Description"
         value={step.description}
         onCommit={(v) => onSet(['description'], v)}
         style={{ width: '100%' }}
       />
 
+      <FieldIssues path={stepPath} />
       <Section
         title="Parameters"
         addLabel="Add parameter"
@@ -357,11 +385,13 @@ const StepEditor: React.FC<StepProps> = ({
             <Row key={pi} label={`parameter ${pi}`} onRemove={() => onRemove(['parameters', pi])}>
               <TextField
                 label="Parameter name"
+                path={sp('parameters', pi, 'name')}
                 value={p.name}
                 onCommit={(v) => onSet(['parameters', pi, 'name'], v)}
               />
               <SelectField
                 label="Parameter type"
+                path={sp('parameters', pi, 'in')}
                 value={p.in}
                 options={PARAMETER_LOCATIONS}
                 allowEmpty
@@ -369,6 +399,7 @@ const StepEditor: React.FC<StepProps> = ({
               />
               <TextField
                 label="Parameter value"
+                path={sp('parameters', pi, 'value')}
                 value={typeof p.value === 'string' ? p.value : JSON.stringify(p.value ?? '')}
                 onCommit={(v) => onSet(['parameters', pi, 'value'], v)}
                 style={{ flex: 1 }}
@@ -392,11 +423,13 @@ const StepEditor: React.FC<StepProps> = ({
             <Row label="request body" onRemove={() => onRemove(['requestBody'])}>
               <TextField
                 label="Content type"
+                path={sp('requestBody', 'contentType')}
                 value={requestBody.contentType}
                 onCommit={(v) => onSet(['requestBody', 'contentType'], v)}
               />
             </Row>
             <PayloadField
+              path={sp('requestBody', 'payload')}
               payload={requestBody.payload}
               onCommit={(v) => onSet(['requestBody', 'payload'], v)}
             />
@@ -413,11 +446,13 @@ const StepEditor: React.FC<StepProps> = ({
                 >
                   <TextField
                     label="Replacement target"
+                    path={sp('requestBody', 'replacements', ri, 'target')}
                     value={r.target}
                     onCommit={(v) => onSet(['requestBody', 'replacements', ri, 'target'], v)}
                   />
                   <TextField
                     label="Replacement value"
+                    path={sp('requestBody', 'replacements', ri, 'value')}
                     value={typeof r.value === 'string' ? r.value : JSON.stringify(r.value ?? '')}
                     onCommit={(v) => onSet(['requestBody', 'replacements', ri, 'value'], v)}
                     style={{ flex: 1 }}
@@ -442,18 +477,21 @@ const StepEditor: React.FC<StepProps> = ({
           >
             <TextField
               label="Condition"
+              path={sp('successCriteria', ci, 'condition')}
               value={c.condition}
               onCommit={(v) => onSet(['successCriteria', ci, 'condition'], v)}
               style={{ flex: 1 }}
             />
             <TextField
               label="Context"
+              path={sp('successCriteria', ci, 'context')}
               placeholder="context"
               value={c.context}
               onCommit={(v) => onSet(['successCriteria', ci, 'context'], v)}
             />
             <SelectField
               label="Criterion type"
+              path={sp('successCriteria', ci, 'type')}
               value={typeof c.type === 'string' ? c.type : c.type?.type}
               options={CRITERION_TYPES}
               allowEmpty
@@ -473,6 +511,7 @@ const StepEditor: React.FC<StepProps> = ({
         <KeyValueRows
           entries={step.outputs ?? {}}
           label="step output"
+          basePath={sp('outputs')}
           onChange={(next) => onSet(['outputs'], Object.keys(next).length ? next : undefined)}
         />
       </Section>
@@ -484,14 +523,16 @@ const StepEditor: React.FC<StepProps> = ({
 };
 
 /** JSON/YAML-agnostic payload editor: valid JSON is stored as a value, anything else as text. */
-const PayloadField: React.FC<{ payload: unknown; onCommit: (value: unknown) => void }> = ({
-  payload,
-  onCommit,
-}) => {
+const PayloadField: React.FC<{
+  payload: unknown;
+  onCommit: (value: unknown) => void;
+  path: (string | number)[];
+}> = ({ payload, onCommit, path }) => {
   const text = typeof payload === 'string' ? payload : JSON.stringify(payload ?? {}, null, 2);
   return (
     <TextField
       label="Payload"
+      path={path}
       multiline
       value={text}
       onCommit={(v) => {

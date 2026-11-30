@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { useArazzoViewer } from '../../context/ArazzoViewerContext';
+import type { DiagnosticPath } from '../../utils/validation';
+import { encodeDocPath } from '../../utils/documentation/docPath';
 
 const inputStyle: React.CSSProperties = {
   padding: '4px 8px',
@@ -22,7 +25,32 @@ export const buttonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-/** Text input that commits on blur/Enter, so each keystroke doesn't re-derive the document. */
+const issueColors = {
+  error: 'var(--arazzo-danger)',
+  warning: 'var(--arazzo-warning, #b7791f)',
+  info: 'var(--arazzo-muted-fg)',
+  hint: 'var(--arazzo-muted-fg)',
+} as const;
+
+/** Validation notes for the document element at `path`, shown below its field. */
+export const FieldIssues: React.FC<{ path?: DiagnosticPath }> = ({ path }) => {
+  const { edit } = useArazzoViewer();
+  if (!path || !edit) return null;
+  const key = encodeDocPath(path);
+  const issues = edit.diagnostics.filter((d) => d.path && encodeDocPath(d.path) === key);
+  if (issues.length === 0) return null;
+  return (
+    <div role="alert" data-testid="field-issues" style={{ fontSize: '11px', lineHeight: 1.4 }}>
+      {issues.map((d, i) => (
+        <div key={i} style={{ color: issueColors[d.severity] }}>
+          {d.severity === 'error' ? '✕' : '⚠'} {d.message}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** Text input; changes reach the draft as typed (or on blur when `commitOnChange` is false). */
 export const TextField: React.FC<{
   value: string | undefined;
   onCommit: (value: string) => void;
@@ -30,30 +58,51 @@ export const TextField: React.FC<{
   label: string;
   multiline?: boolean;
   style?: React.CSSProperties;
-}> = ({ value, onCommit, placeholder, label, multiline, style }) => {
+  /** document path of the edited value, to show its validation notes below the field */
+  path?: DiagnosticPath;
+  /** false where a change re-keys the row (e.g. renaming a map key), so typing keeps focus */
+  commitOnChange?: boolean;
+}> = ({ value, onCommit, placeholder, label, multiline, style, path, commitOnChange = true }) => {
   const [text, setText] = useState(value ?? '');
   useEffect(() => setText(value ?? ''), [value]);
-  const commit = () => {
-    if (text !== (value ?? '')) onCommit(text);
+  const commit = (next: string) => {
+    if (next !== (value ?? '')) onCommit(next);
   };
   const common = {
     value: text,
     placeholder,
     'aria-label': label,
-    onChange: (e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) =>
-      setText(e.target.value),
-    onBlur: commit,
-    style: { ...inputStyle, ...style },
+    onChange: (e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => {
+      setText(e.target.value);
+      if (commitOnChange) commit(e.target.value);
+    },
+    onBlur: () => commit(text),
+    style: { ...inputStyle, width: '100%' },
   };
-  return multiline ? (
-    <textarea {...common} rows={3} />
-  ) : (
-    <input
-      {...common}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
+  const { flex, width, ...inputOverrides } = style ?? {};
+  common.style = { ...common.style, ...inputOverrides };
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 0,
+        flex,
+        width: width ?? (flex ? undefined : 'auto'),
       }}
-    />
+    >
+      {multiline ? (
+        <textarea {...common} rows={3} />
+      ) : (
+        <input
+          {...common}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit(text);
+          }}
+        />
+      )}
+      <FieldIssues path={path} />
+    </div>
   );
 };
 
@@ -63,21 +112,25 @@ export const SelectField: React.FC<{
   onChange: (value: string) => void;
   label: string;
   allowEmpty?: boolean;
-}> = ({ value, options, onChange, label, allowEmpty }) => (
-  <select
-    aria-label={label}
-    value={value ?? ''}
-    onChange={(e) => onChange(e.target.value)}
-    style={inputStyle}
-  >
-    {(allowEmpty || !value) && <option value="">—</option>}
-    {value && !options.includes(value) && <option value={value}>{value}</option>}
-    {options.map((o) => (
-      <option key={o} value={o}>
-        {o}
-      </option>
-    ))}
-  </select>
+  path?: DiagnosticPath;
+}> = ({ value, options, onChange, label, allowEmpty, path }) => (
+  <div style={{ display: 'flex', flexDirection: 'column' }}>
+    <select
+      aria-label={label}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value)}
+      style={inputStyle}
+    >
+      {(allowEmpty || !value) && <option value="">—</option>}
+      {value && !options.includes(value) && <option value={value}>{value}</option>}
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
+    <FieldIssues path={path} />
+  </div>
 );
 
 export const Row: React.FC<{ children: React.ReactNode; onRemove?: () => void; label: string }> = ({
@@ -85,7 +138,7 @@ export const Row: React.FC<{ children: React.ReactNode; onRemove?: () => void; l
   onRemove,
   label,
 }) => (
-  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '4px' }}>
+  <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', marginBottom: '4px' }}>
     {children}
     {onRemove && (
       <button style={buttonStyle} onClick={onRemove} aria-label={`Remove ${label}`}>

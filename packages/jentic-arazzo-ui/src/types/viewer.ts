@@ -16,6 +16,7 @@ import {
   RequestBody,
 } from './arazzo';
 import type { StepOperation } from '@jentic/arazzo-parser';
+import type { DocumentDiagnostic } from '../utils/validation';
 
 export type { StepOperation };
 
@@ -98,6 +99,9 @@ export interface ArazzoEditApi {
   /** the editable document as written (references intact), including unsaved edits */
   draft: Record<string, unknown> | null;
   dirty: boolean;
+  /** diagnostics for the draft, refreshed once typing pauses; paths point into the draft */
+  diagnostics: DocumentDiagnostic[];
+  validating: boolean;
   updateDraft: (update: (draft: Record<string, unknown>) => Record<string, unknown>) => void;
   save: () => void;
   discard: () => void;
@@ -192,7 +196,8 @@ export interface DocumentationSection {
 // ============================================================================
 
 /** @public */
-export type ArazzoNodeType = 'start' | 'end' | 'step' | 'workflowRef' | 'workflow' | 'externalWorkflow';
+export type ArazzoNodeType =
+  'start' | 'end' | 'step' | 'workflowRef' | 'workflow' | 'externalWorkflow';
 
 /**
  * A step enriched with the OpenAPI operation it targets.
@@ -273,7 +278,14 @@ export type ArazzoNode = Node<ArazzoNodeData>;
 // ============================================================================
 
 /** @public */
-export type ArazzoEdgeType = 'sequential' | 'success' | 'failure' | 'retry' | 'bundled-success' | 'bundled-failure' | 'bundled-retry';
+export type ArazzoEdgeType =
+  | 'sequential'
+  | 'success'
+  | 'failure'
+  | 'retry'
+  | 'bundled-success'
+  | 'bundled-failure'
+  | 'bundled-retry';
 
 /** @public */
 export interface SequentialEdgeData {
