@@ -19,7 +19,6 @@ import {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { useArazzoViewer } from '../context/ArazzoViewerContext';
-import { palette } from '../styles/palette';
 import {
   StepNode,
   WorkflowRefNode,
@@ -304,7 +303,7 @@ export const DiagramView = forwardRef<DiagramViewRef, DiagramViewProps>(function
             selectionKeyCode={null}
             deleteKeyCode={null}
           >
-            <Background color={palette.border} />
+            <Background />
             <Controls />
           </ReactFlow>
         </ErrorBoundary>
