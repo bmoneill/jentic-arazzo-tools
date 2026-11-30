@@ -14,6 +14,7 @@ import {
 import { worstSeverity } from '../utils/documentation/inlineDiagnostics';
 import { encodeDocPath, findDocPathElement } from '../utils/documentation/docPath';
 import { ErrorBoundary, RenderErrorNotice } from './ErrorBoundary';
+import { EditableWorkflows } from './docs/EditableWorkflows';
 import type {
   DiagnosticSeverityName,
   DocumentDiagnostic,
@@ -218,7 +219,8 @@ const markdownPlugins = [remarkGfm];
 const rehypePlugins = [rehypeHighlight, rehypeRaw];
 
 export const DocsView: React.FC<DocsViewProps> = ({ validation }) => {
-  const { document, documentURL, selectedNodeId, nodes, activeWorkflowId } = useArazzoViewer();
+  const ctx = useArazzoViewer();
+  const { document, documentURL, selectedNodeId, nodes, activeWorkflowId } = ctx;
   const mermaidInitialized = useRef(false);
   const docsContainerRef = useRef<HTMLDivElement>(null);
   // by workflow index, as ids can be missing or repeated in invalid documents
@@ -1553,86 +1555,88 @@ export const DocsView: React.FC<DocsViewProps> = ({ validation }) => {
             </button>
           </div>
 
-          {documentation.workflows.map((workflow, workflowIndex) => {
-            const stepCount = workflow.steps.length;
-            const currentView = getWorkflowView(workflowIndex);
-            const workflowMd = documentation.workflowMarkdowns[workflowIndex] || '';
-            const workflowError = documentation.workflowErrors[workflowIndex];
-            const workflowNotes = documentation.workflowNotes[workflowIndex] ?? [];
+          {ctx.edit && <EditableWorkflows edit={ctx.edit} />}
+          {!ctx.edit &&
+            documentation.workflows.map((workflow, workflowIndex) => {
+              const stepCount = workflow.steps.length;
+              const currentView = getWorkflowView(workflowIndex);
+              const workflowMd = documentation.workflowMarkdowns[workflowIndex] || '';
+              const workflowError = documentation.workflowErrors[workflowIndex];
+              const workflowNotes = documentation.workflowNotes[workflowIndex] ?? [];
 
-            const sequenceSource = sequenceDiagrams[workflowIndex] || null;
-            const flowchartSource = flowchartDiagrams[workflowIndex] || null;
+              const sequenceSource = sequenceDiagrams[workflowIndex] || null;
+              const flowchartSource = flowchartDiagrams[workflowIndex] || null;
 
-            return (
-              <ErrorBoundary
-                // index keys: ids can be missing or repeated in invalid documents
-                key={workflowIndex}
-                label={`Workflow ${displayValue(workflow.workflowId)}`}
-                resetKey={document}
-              >
-                <details
-                  className="workflow-details"
-                  data-workflow-id={workflow.workflowId}
-                  data-doc-path={encodeDocPath(['workflows', workflowIndex])}
-                  onToggle={(e) => handleToggle(workflow.workflowId, e)}
+              return (
+                <ErrorBoundary
+                  // index keys: ids can be missing or repeated in invalid documents
+                  key={workflowIndex}
+                  label={`Workflow ${displayValue(workflow.workflowId)}`}
+                  resetKey={document}
                 >
-                  <summary className="workflow-summary-bar">
-                    <span className="step-count-badge">
-                      {stepCount} {stepCount === 1 ? 'Step' : 'Steps'}
-                    </span>
-                    <span className="workflow-summary-title">{workflow.workflowId}</span>
-                    {workflow.summary && (
-                      <span className="workflow-summary-text">{workflow.summary}</span>
-                    )}
-                    {workflowNotes.length > 0 && (
-                      <span
-                        className={`step-detail-issues workflow-issues step-detail-issues-${worstSeverity(workflowNotes)}`}
-                        title={`${workflowNotes.length} validation ${workflowNotes.length === 1 ? 'issue' : 'issues'}`}
-                      >
-                        ⚠ {workflowNotes.length}
+                  <details
+                    className="workflow-details"
+                    data-workflow-id={workflow.workflowId}
+                    data-doc-path={encodeDocPath(['workflows', workflowIndex])}
+                    onToggle={(e) => handleToggle(workflow.workflowId, e)}
+                  >
+                    <summary className="workflow-summary-bar">
+                      <span className="step-count-badge">
+                        {stepCount} {stepCount === 1 ? 'Step' : 'Steps'}
                       </span>
-                    )}
-                  </summary>
-                  <div className="workflow-details-content">
-                    <div className="workflow-view-toggle">
-                      {viewModes.map((mode) => (
-                        <button
-                          key={mode}
-                          className={`workflow-view-btn ${currentView === mode ? 'workflow-view-btn-active' : ''}`}
-                          onClick={() => setWorkflowView(workflowIndex, mode)}
+                      <span className="workflow-summary-title">{workflow.workflowId}</span>
+                      {workflow.summary && (
+                        <span className="workflow-summary-text">{workflow.summary}</span>
+                      )}
+                      {workflowNotes.length > 0 && (
+                        <span
+                          className={`step-detail-issues workflow-issues step-detail-issues-${worstSeverity(workflowNotes)}`}
+                          title={`${workflowNotes.length} validation ${workflowNotes.length === 1 ? 'issue' : 'issues'}`}
                         >
-                          {viewLabels[mode]}
-                        </button>
-                      ))}
-                    </div>
+                          ⚠ {workflowNotes.length}
+                        </span>
+                      )}
+                    </summary>
+                    <div className="workflow-details-content">
+                      <div className="workflow-view-toggle">
+                        {viewModes.map((mode) => (
+                          <button
+                            key={mode}
+                            className={`workflow-view-btn ${currentView === mode ? 'workflow-view-btn-active' : ''}`}
+                            onClick={() => setWorkflowView(workflowIndex, mode)}
+                          >
+                            {viewLabels[mode]}
+                          </button>
+                        ))}
+                      </div>
 
-                    <div style={{ display: currentView === 'docs' ? 'block' : 'none' }}>
-                      {workflowError !== undefined ? (
-                        <RenderErrorNotice label="This workflow" message={workflowError} />
-                      ) : (
-                        <ReactMarkdown
-                          remarkPlugins={markdownPlugins}
-                          rehypePlugins={rehypePlugins}
-                        >
-                          {workflowMd}
-                        </ReactMarkdown>
+                      <div style={{ display: currentView === 'docs' ? 'block' : 'none' }}>
+                        {workflowError !== undefined ? (
+                          <RenderErrorNotice label="This workflow" message={workflowError} />
+                        ) : (
+                          <ReactMarkdown
+                            remarkPlugins={markdownPlugins}
+                            rehypePlugins={rehypePlugins}
+                          >
+                            {workflowMd}
+                          </ReactMarkdown>
+                        )}
+                      </div>
+                      {sequenceSource && expandedWorkflows.has(workflow.workflowId) && (
+                        <div style={{ display: currentView === 'sequence' ? 'block' : 'none' }}>
+                          <MermaidDiagram source={sequenceSource} />
+                        </div>
+                      )}
+                      {flowchartSource && expandedWorkflows.has(workflow.workflowId) && (
+                        <div style={{ display: currentView === 'flowchart' ? 'block' : 'none' }}>
+                          <MermaidDiagram source={flowchartSource} />
+                        </div>
                       )}
                     </div>
-                    {sequenceSource && expandedWorkflows.has(workflow.workflowId) && (
-                      <div style={{ display: currentView === 'sequence' ? 'block' : 'none' }}>
-                        <MermaidDiagram source={sequenceSource} />
-                      </div>
-                    )}
-                    {flowchartSource && expandedWorkflows.has(workflow.workflowId) && (
-                      <div style={{ display: currentView === 'flowchart' ? 'block' : 'none' }}>
-                        <MermaidDiagram source={flowchartSource} />
-                      </div>
-                    )}
-                  </div>
-                </details>
-              </ErrorBoundary>
-            );
-          })}
+                  </details>
+                </ErrorBoundary>
+              );
+            })}
 
           {validation && (
             <ErrorBoundary label="The Validation section" resetKey={validation}>
