@@ -123,7 +123,7 @@ describe('documentEdit', function () {
     specify('findStepReferences lists goto and expression references', function () {
       const refs = findStepReferences(makeDoc().workflows[0], 's2');
       expect(refs).to.include('steps/0/onSuccess/0');
-      expect(refs).to.include('outputs');
+      expect(refs).to.include('outputs/out');
     });
   });
 });
