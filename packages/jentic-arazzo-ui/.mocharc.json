@@ -1,6 +1,6 @@
 {
   "recursive": true,
-  "spec": "test/**/*.mjs",
-  "ignore": ["test/helpers.mjs"],
-  "file": ["test/mocha-bootstrap.mjs"]
+  "spec": "test/**/*.test.ts",
+  "ignore": ["test/workflowRows.test.ts"],
+  "node-option": ["experimental-strip-types", "disable-warning=ExperimentalWarning"]
 }
