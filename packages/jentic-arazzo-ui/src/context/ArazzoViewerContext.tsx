@@ -14,6 +14,7 @@ import {
   ArazzoEdge,
   ArazzoViewerContextValue,
   ViewerEvents,
+  ArazzoEditApi,
 } from '../types/index';
 import { convertWorkflowToFlow, convertDocumentToFlow } from '../utils/conversion/index';
 import { applySequentialLayout } from '../utils/sequentialLayout';
@@ -48,6 +49,7 @@ interface StandaloneProviderProps {
   initialActiveWorkflowId?: string | null;
   initialSelectedNodeId?: string | null;
   events?: ViewerEvents;
+  edit?: ArazzoEditApi;
   children: React.ReactNode;
 }
 
@@ -63,6 +65,7 @@ type ArazzoViewerProviderProps =
       initialActiveWorkflowId?: string | null;
       initialSelectedNodeId?: string | null;
       events?: ViewerEvents;
+      edit?: ArazzoEditApi;
     } & { children: React.ReactNode });
 
 function isInjectedMode(props: ArazzoViewerProviderProps): props is InjectedProviderProps {
@@ -87,6 +90,7 @@ const StandaloneProvider: React.FC<StandaloneProviderProps> = ({
   initialActiveWorkflowId,
   initialSelectedNodeId,
   events,
+  edit,
   children,
 }) => {
   // Assign internal IDs for stable node ID generation
@@ -227,7 +231,8 @@ const StandaloneProvider: React.FC<StandaloneProviderProps> = ({
     edges,
     setNodes,
     setEdges,
-    readOnly: true,
+    readOnly: !edit,
+    edit,
     events,
     diagramError,
   };

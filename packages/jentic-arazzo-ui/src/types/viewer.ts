@@ -52,6 +52,15 @@ export interface ArazzoUIProps {
   onWorkflowSelect?: (workflowId: string) => void;
   onViewChange?: (view: ViewerMode) => void;
   /**
+   * Enables editing. Edits are held as a draft until saved; saving re-parses and re-validates the
+   * document.
+   *
+   * @defaultValue false
+   */
+  editable?: boolean;
+  /** Called with the saved document (without viewer-internal keys) when edits are saved. */
+  onChange?: (document: ArazzoDocument) => void;
+  /**
    * Don't report the validation error for documents declaring an unsupported Arazzo version.
    * Such documents are still validated against the latest supported version.
    *
@@ -65,6 +74,14 @@ export interface ArazzoUIRef {
   fitView(): void;
   setZoom(level: number): void;
   getDocument(): ArazzoDocument;
+  /** Serializes the document, including unsaved edits, as YAML (default) or JSON text. */
+  exportDocument(format?: 'yaml' | 'json'): string;
+  /** Saves unsaved edits, re-parsing and re-validating the document. */
+  saveEdits(): void;
+  /** Discards unsaved edits. */
+  discardEdits(): void;
+  /** Whether there are unsaved edits. */
+  hasUnsavedEdits(): boolean;
   setActiveWorkflow(workflowId: string | null): void;
   selectStep(stepId: string): void;
   clearSelection(): void;
@@ -75,6 +92,16 @@ export interface ArazzoUIRef {
 // ============================================================================
 // Context
 // ============================================================================
+
+/** Draft-editing state, present when the viewer is editable. */
+export interface ArazzoEditApi {
+  /** the editable document as written (references intact), including unsaved edits */
+  draft: Record<string, unknown> | null;
+  dirty: boolean;
+  updateDraft: (update: (draft: Record<string, unknown>) => Record<string, unknown>) => void;
+  save: () => void;
+  discard: () => void;
+}
 
 export interface ArazzoViewerContextValue {
   document: ArazzoDocument;
@@ -89,6 +116,7 @@ export interface ArazzoViewerContextValue {
   setNodes: (nodes: ArazzoNode[]) => void;
   setEdges: (edges: ArazzoEdge[]) => void;
   readOnly: boolean;
+  edit?: ArazzoEditApi;
   events?: ViewerEvents;
   // why the active workflow couldn't be turned into a diagram, if it couldn't
   diagramError?: string | null;

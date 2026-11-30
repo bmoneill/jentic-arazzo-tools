@@ -82,6 +82,25 @@ function readURLFlag(name: string): boolean | undefined {
  *
  * @public
  */
+const toolbarButtonStyle: React.CSSProperties = {
+  padding: '4px 12px',
+  border: '1px solid var(--arazzo-border)',
+  borderRadius: '6px',
+  background: 'var(--arazzo-bg-secondary)',
+  color: 'var(--arazzo-fg-lighter)',
+  fontSize: '13px',
+  cursor: 'pointer',
+};
+
+function downloadText(text: string, fileName: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
+  const link = globalThis.document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export const ArazzoUIStandalone = forwardRef<ArazzoUIRef, ArazzoUIStandaloneProps>(
   function ArazzoUIStandalone(props, ref) {
     const { initialView = 'docs', onViewChange, ...rest } = props;
@@ -103,6 +122,22 @@ export const ArazzoUIStandalone = forwardRef<ArazzoUIRef, ArazzoUIStandaloneProp
     const [documentSource, setDocumentSource] = useState<ArazzoDocument | string>(initialDocument);
     const [dragging, setDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const [editing, setEditing] = useState(false);
+    const innerRef = useRef<ArazzoUIRef | null>(null);
+    const setRefs = useCallback(
+      (instance: ArazzoUIRef | null) => {
+        innerRef.current = instance;
+        if (typeof ref === 'function') ref(instance);
+        else if (ref) (ref as React.MutableRefObject<ArazzoUIRef | null>).current = instance;
+      },
+      [ref],
+    );
+    const handleSave = useCallback(() => innerRef.current?.saveEdits(), []);
+    const handleDiscard = useCallback(() => innerRef.current?.discardEdits(), []);
+    const handleExport = useCallback(() => {
+      const instance = innerRef.current;
+      if (instance) downloadText(instance.exportDocument('yaml'), 'workflow.arazzo.yaml');
+    }, []);
     const dragCounter = useRef(0);
 
     const handleViewChange = useCallback(
@@ -303,14 +338,49 @@ export const ArazzoUIStandalone = forwardRef<ArazzoUIRef, ArazzoUIStandaloneProp
               <UploadIcon size={16} />
             </button>
           </div>
-          <div style={{ position: 'absolute', right: '16px' }}>
+          <div
+            style={{
+              position: 'absolute',
+              right: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            {editing && (
+              <>
+                <button style={toolbarButtonStyle} onClick={handleSave} title="Save and validate">
+                  Save
+                </button>
+                <button style={toolbarButtonStyle} onClick={handleDiscard}>
+                  Discard
+                </button>
+                <button style={toolbarButtonStyle} onClick={handleExport} title="Export as YAML">
+                  Export
+                </button>
+              </>
+            )}
+            <button
+              role="switch"
+              aria-checked={editing}
+              onClick={() => setEditing((e) => !e)}
+              style={{
+                ...toolbarButtonStyle,
+                background: editing ? 'var(--arazzo-primary)' : 'var(--arazzo-bg-secondary)',
+                color: editing ? 'var(--arazzo-primary-fg)' : 'var(--arazzo-fg-lighter)',
+                fontWeight: editing ? 600 : 400,
+              }}
+            >
+              Edit
+            </button>
             <ViewModeControl value={view} onChange={handleViewChange} />
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0 }}>
           <ArazzoUI
-            ref={ref}
+            ref={setRefs}
             {...rest}
+            editable={editing}
             ignoreUnsupportedVersion={
               ignoreUnsupportedVersionParam ?? rest.ignoreUnsupportedVersion
             }

@@ -75,7 +75,8 @@
     "reactflow": "^11.10.4",
     "rehype-highlight": "^7.0.2",
     "rehype-raw": "^7.0.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "yaml": "^2.9.0"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",

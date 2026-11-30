@@ -67,7 +67,10 @@ export type {
   ComponentsObject,
   JSONSchema,
 } from './types/arazzo';
+import { parse as parseYaml } from 'yaml';
 import { stripInternalIds } from './utils/internalIds';
+import { serializeDocument, stripInternalKeys } from './utils/exportDocument';
+import type { ArazzoEditApi } from './types/viewer';
 import { validateArazzoSource, type ValidationState } from './utils/validation';
 import {
   loadDocumentSource,
@@ -141,7 +144,7 @@ async function parseDocument(source: DocumentSource): Promise<NormalizedDocument
  *
  * Renders diagram and documentation views of an Arazzo document.
  * Supports click-to-select, workflow switching, zoom/pan.
- * No document mutation capability.
+ * Editing is opt-in via `editable`: edits are held as a draft until saved.
  *
  * The `document` prop accepts:
  * - An `ArazzoDocument` object (rendered immediately)
@@ -162,13 +165,77 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
     onEdgeSelect,
     onWorkflowSelect,
     onViewChange,
+    editable = false,
+    onChange,
     ignoreUnsupportedVersion = false,
   } = props;
 
   const documentURL = detectUrl(rawDocument);
   // loaded once per document and shared, so a document given by URL is fetched once and the
   // validation results describe the same revision that is rendered
-  const documentSource = useMemo(() => loadDocumentSource(rawDocument), [rawDocument]);
+  // saving edits swaps in the edited document, which is then re-parsed and re-validated like any
+  // other source
+  const [savedDocument, setSavedDocument] = useState<{
+    base: ArazzoDocument | string;
+    doc: ArazzoDocument;
+  } | null>(null);
+  const activeSaved = savedDocument?.base === rawDocument ? savedDocument.doc : null;
+  const documentSource = useMemo(
+    () => loadDocumentSource(activeSaved ?? rawDocument),
+    [rawDocument, activeSaved],
+  );
+  // the document as written (references intact), edited in place until saved
+  const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDirty(false);
+    if (!editable) {
+      setDraft(null);
+      return;
+    }
+    documentSource
+      .then((source) => {
+        if (cancelled) return;
+        const parsed = parseYaml(source.content);
+        setDraft(parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setDraft(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentSource, editable]);
+
+  const editApi = useMemo<ArazzoEditApi | undefined>(() => {
+    if (!editable) return undefined;
+    return {
+      draft,
+      dirty,
+      updateDraft: (update) => {
+        setDraft((current) => (current ? update(current) : current));
+        setDirty(true);
+      },
+      save: () => {
+        if (!draft || !dirty) return;
+        const doc = stripInternalKeys(draft) as unknown as ArazzoDocument;
+        setSavedDocument({ base: rawDocument, doc });
+        onChange?.(doc);
+      },
+      discard: () => {
+        // re-derive the draft from the last saved source
+        documentSource.then((source) => {
+          const parsed = parseYaml(source.content);
+          setDraft(
+            parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null,
+          );
+          setDirty(false);
+        });
+      },
+    };
+  }, [editable, draft, dirty, rawDocument, documentSource, onChange]);
   const [normalized, setNormalized] = useState<NormalizedDocument | null>(null);
   const parsedDocument = normalized?.document ?? null;
   const [error, setError] = useState<string | null>(null);
@@ -320,6 +387,7 @@ export const ArazzoUI = forwardRef<ArazzoUIRef, ArazzoUIProps>(function ArazzoUI
         initialActiveWorkflowId={controlledWorkflowId}
         initialSelectedNodeId={controlledSelectedNodeId}
         events={events}
+        edit={editApi}
       >
         <ReactFlowProvider>
           <ArazzoUIInner ref={ref} view={view} validation={validation} />
@@ -347,6 +415,11 @@ const ArazzoUIInner = forwardRef<ArazzoUIRef, ArazzoUIInnerProps>(function Arazz
       fitView: () => diagramRef.current?.fitView(),
       setZoom: (level: number) => diagramRef.current?.setZoom(level),
       getDocument: () => stripInternalIds(ctx.document),
+      exportDocument: (format = 'yaml') =>
+        serializeDocument(ctx.edit?.draft ?? stripInternalIds(ctx.document), format),
+      saveEdits: () => ctx.edit?.save(),
+      discardEdits: () => ctx.edit?.discard(),
+      hasUnsavedEdits: () => ctx.edit?.dirty ?? false,
       setActiveWorkflow: (id: string | null) => ctx.setActiveWorkflow(id),
       selectStep: (stepId: string) => {
         const node = ctx.nodes.find(
