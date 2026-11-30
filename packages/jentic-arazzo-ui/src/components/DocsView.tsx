@@ -375,7 +375,7 @@ export const DocsView: React.FC<DocsViewProps> = ({ validation }) => {
       });
     }
     setLinkableDiagnostics(linkable);
-  }, [documentation, validation]);
+  }, [documentation, validation, ctx.edit?.draft]);
 
   const pendingJumpCleanup = useRef(new Set<() => void>());
   const cancelDiagnosticJump = useCallback(() => {
@@ -423,8 +423,11 @@ export const DocsView: React.FC<DocsViewProps> = ({ validation }) => {
         if (highlighted.length === 0) return;
 
         const anchor = highlighted[0];
-        anchor.focus({ preventScroll: true });
-        if (anchor.ownerDocument.activeElement !== anchor) {
+        // in edit mode, focus the field itself
+        const field = anchor.querySelector<HTMLElement>('input, textarea, select');
+        if (field && ctx.edit) field.focus({ preventScroll: true });
+        else anchor.focus({ preventScroll: true });
+        if (anchor.ownerDocument.activeElement !== (field && ctx.edit ? field : anchor)) {
           anchor.tabIndex = -1;
           anchor.focus({ preventScroll: true });
         }
@@ -477,7 +480,7 @@ export const DocsView: React.FC<DocsViewProps> = ({ validation }) => {
       const cancelFrame = () => cancelAnimationFrame(frame);
       pending.add(cancelFrame);
     },
-    [setWorkflowView, cancelDiagnosticJump],
+    [setWorkflowView, cancelDiagnosticJump, ctx.edit],
   );
 
   // Pre-generate all diagrams (memoized)

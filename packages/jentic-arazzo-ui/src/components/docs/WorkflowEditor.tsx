@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ArazzoEditApi } from '../../types/viewer';
+import { encodeDocPath } from '../../utils/documentation/docPath';
 import {
   addStep,
   insertAt,
@@ -10,7 +11,15 @@ import {
   setField,
   uniqueId,
 } from '../../utils/documentEdit';
-import { FieldIssues, Row, Section, SelectField, TextField, buttonStyle } from './EditFields';
+import {
+  FieldIssues,
+  Row,
+  UnplacedIssues,
+  Section,
+  SelectField,
+  TextField,
+  buttonStyle,
+} from './EditFields';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -29,7 +38,7 @@ interface Props {
 export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
   const workflow: Json = (edit.draft as Json)?.workflows?.[workflowIndex];
   if (!workflow) return null;
-  const base = ['workflows', workflowIndex] as const;
+  const base: (string | number)[] = ['workflows', workflowIndex];
   const set = (path: (string | number)[], value: unknown) =>
     edit.updateDraft((d) => setField(d, [...base, ...path], value) as Json);
   const add = (path: (string | number)[], item: unknown) =>
@@ -42,7 +51,11 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
   const properties: Record<string, Json> = workflow.inputs?.properties ?? {};
 
   return (
-    <div className="workflow-editor" data-testid="workflow-editor">
+    <div
+      className="workflow-editor"
+      data-testid="workflow-editor"
+      data-doc-path={encodeDocPath(base)}
+    >
       <Row label="workflow id">
         <TextField
           label="Workflow id"
@@ -72,6 +85,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
       <FieldIssues path={[...base]} />
       <Section
         title="Inputs"
+        path={[...base, 'inputs']}
         addLabel="Add input"
         onAdd={() =>
           edit.updateDraft((d) => {
@@ -85,6 +99,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
         {Object.entries(properties).map(([name, schema]) => (
           <Row
             key={name}
+            path={[...base, 'inputs', 'properties', name]}
             label={`input ${name}`}
             onRemove={() => remove(['inputs', 'properties', name])}
           >
@@ -123,6 +138,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
 
       <Section
         title="Outputs"
+        path={[...base, 'outputs']}
         addLabel="Add output"
         onAdd={() =>
           set(['outputs', uniqueId('output', Object.keys(workflow.outputs ?? {}))], '$steps.')
@@ -138,6 +154,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
 
       <Section
         title="Steps"
+        path={[...base, 'steps']}
         addLabel="Add step"
         onAdd={() => edit.updateDraft((d) => addStep(d, workflowIndex).doc)}
       >
@@ -160,6 +177,7 @@ export const WorkflowEditor: React.FC<Props> = ({ edit, workflowIndex }) => {
           />
         ))}
       </Section>
+      <UnplacedIssues path={base} />
     </div>
   );
 };
@@ -250,16 +268,27 @@ const StepEditor: React.FC<StepProps> = ({
     return (
       <Section
         title={key === 'onSuccess' ? 'On success' : 'On failure'}
+        path={sp(key)}
         addLabel="Add action"
         onAdd={() => onAdd([key], { name: `${key}Action`, type: 'end' })}
       >
         {actions.map((action, ai) =>
           action && action.reference !== undefined ? (
-            <Row key={ai} label={`${key} ${ai}`} onRemove={() => onRemove([key, ai])}>
+            <Row
+              key={ai}
+              path={sp(key, ai)}
+              label={`${key} ${ai}`}
+              onRemove={() => onRemove([key, ai])}
+            >
               <code>{String(action.reference)}</code>
             </Row>
           ) : (
-            <Row key={ai} label={`${key} ${ai}`} onRemove={() => onRemove([key, ai])}>
+            <Row
+              key={ai}
+              path={sp(key, ai)}
+              label={`${key} ${ai}`}
+              onRemove={() => onRemove([key, ai])}
+            >
               <TextField
                 label="Action name"
                 path={sp(key, ai, 'name')}
@@ -315,7 +344,12 @@ const StepEditor: React.FC<StepProps> = ({
   };
 
   return (
-    <div className="step-editor" data-step-id={step.stepId} style={{ marginBottom: '10px' }}>
+    <div
+      className="step-editor"
+      data-step-id={step.stepId}
+      data-doc-path={encodeDocPath(stepPath)}
+      style={{ marginBottom: '10px' }}
+    >
       <Row label="step">
         <span style={{ fontWeight: 600 }}>{index + 1}.</span>
         <TextField
@@ -373,16 +407,27 @@ const StepEditor: React.FC<StepProps> = ({
       <FieldIssues path={stepPath} />
       <Section
         title="Parameters"
+        path={sp('parameters')}
         addLabel="Add parameter"
         onAdd={() => onAdd(['parameters'], { name: 'param', in: 'query', value: '' })}
       >
         {parameters.map((p, pi) =>
           p && (p.reference !== undefined || p.$ref !== undefined) ? (
-            <Row key={pi} label={`parameter ${pi}`} onRemove={() => onRemove(['parameters', pi])}>
+            <Row
+              key={pi}
+              path={sp('parameters', pi)}
+              label={`parameter ${pi}`}
+              onRemove={() => onRemove(['parameters', pi])}
+            >
               <code>{String(p.reference ?? p.$ref)}</code>
             </Row>
           ) : (
-            <Row key={pi} label={`parameter ${pi}`} onRemove={() => onRemove(['parameters', pi])}>
+            <Row
+              key={pi}
+              path={sp('parameters', pi)}
+              label={`parameter ${pi}`}
+              onRemove={() => onRemove(['parameters', pi])}
+            >
               <TextField
                 label="Parameter name"
                 path={sp('parameters', pi, 'name')}
@@ -411,6 +456,7 @@ const StepEditor: React.FC<StepProps> = ({
 
       <Section
         title="Request body"
+        path={sp('requestBody')}
         addLabel="Add request body"
         onAdd={
           requestBody
@@ -435,12 +481,14 @@ const StepEditor: React.FC<StepProps> = ({
             />
             <Section
               title="Replacements"
+              path={sp('requestBody', 'replacements')}
               addLabel="Add replacement"
               onAdd={() => onAdd(['requestBody', 'replacements'], { target: '/', value: '' })}
             >
               {(requestBody.replacements ?? []).map((r: Json, ri: number) => (
                 <Row
                   key={ri}
+                  path={sp('requestBody', 'replacements', ri)}
                   label={`replacement ${ri}`}
                   onRemove={() => onRemove(['requestBody', 'replacements', ri])}
                 >
@@ -466,12 +514,14 @@ const StepEditor: React.FC<StepProps> = ({
 
       <Section
         title="Success criteria"
+        path={sp('successCriteria')}
         addLabel="Add criterion"
         onAdd={() => onAdd(['successCriteria'], { condition: '$statusCode == 200' })}
       >
         {criteria.map((c, ci) => (
           <Row
             key={ci}
+            path={sp('successCriteria', ci)}
             label={`criterion ${ci}`}
             onRemove={() => onRemove(['successCriteria', ci])}
           >
@@ -503,6 +553,7 @@ const StepEditor: React.FC<StepProps> = ({
 
       <Section
         title="Outputs"
+        path={sp('outputs')}
         addLabel="Add output"
         onAdd={() =>
           onSet(['outputs', uniqueId('output', Object.keys(step.outputs ?? {}))], '$response.body')
@@ -518,6 +569,7 @@ const StepEditor: React.FC<StepProps> = ({
 
       {actionEditor('onSuccess')}
       {actionEditor('onFailure')}
+      <UnplacedIssues path={stepPath} />
     </div>
   );
 };
