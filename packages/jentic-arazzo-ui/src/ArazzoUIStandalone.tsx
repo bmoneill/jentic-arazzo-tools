@@ -82,6 +82,15 @@ function readURLFlag(name: string): boolean | undefined {
  *
  * @public
  */
+// a blank document to start editing from
+const NEW_DOCUMENT = `arazzo: 1.0.1
+info:
+  title: New workflow
+  version: 1.0.0
+sourceDescriptions: []
+workflows: []
+`;
+
 const toolbarButtonStyle: React.CSSProperties = {
   padding: '4px 12px',
   border: '1px solid var(--arazzo-border)',
@@ -123,6 +132,7 @@ export const ArazzoUIStandalone = forwardRef<ArazzoUIRef, ArazzoUIStandaloneProp
     const [dragging, setDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [editing, setEditing] = useState(false);
+    const newCount = useRef(0);
     const innerRef = useRef<ArazzoUIRef | null>(null);
     const setRefs = useCallback(
       (instance: ArazzoUIRef | null) => {
@@ -132,6 +142,18 @@ export const ArazzoUIStandalone = forwardRef<ArazzoUIRef, ArazzoUIStandaloneProp
       },
       [ref],
     );
+    const handleNew = useCallback(() => {
+      if (
+        innerRef.current?.hasUnsavedEdits() &&
+        !globalThis.confirm('Discard unsaved edits and start a new document?')
+      ) {
+        return;
+      }
+      setUrlInput('');
+      // a fresh string each time, so starting over from an untouched new document reloads it
+      setDocumentSource(`${NEW_DOCUMENT}${'\n'.repeat(newCount.current++ % 2)}`);
+      globalThis.history.replaceState(null, '', globalThis.location.pathname);
+    }, []);
     const handleSave = useCallback(() => innerRef.current?.saveEdits(), []);
     const handleDiscard = useCallback(() => innerRef.current?.discardEdits(), []);
     const handleExport = useCallback(() => {
@@ -349,6 +371,9 @@ export const ArazzoUIStandalone = forwardRef<ArazzoUIRef, ArazzoUIStandaloneProp
           >
             {editing && (
               <>
+                <button style={toolbarButtonStyle} onClick={handleNew} title="Start a new document">
+                  New
+                </button>
                 <button style={toolbarButtonStyle} onClick={handleSave} title="Save and validate">
                   Save
                 </button>
